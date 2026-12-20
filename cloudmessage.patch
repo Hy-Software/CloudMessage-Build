@@ -1,0 +1,1443 @@
+--- /dev/null
++++ b/CLOUDMESSAGE.md
+@@ -0,0 +1,33 @@
++# CloudMessage — форк Telegram для Android
++
++Неофициальный клиент на базе исходников [Telegram для Android](https://github.com/DrKLO/Telegram) (GPL v2).
++Код форка тоже должен оставаться открытым под GPL v2 — файл `LICENSE` сохранён.
++
++## Что изменено относительно оригинала
++
++| Что | Где |
++|---|---|
++| Название приложения `CloudMessage` (все локализации) | `TMessagesProj/src/main/res/values*/strings.xml` |
++| applicationId `com.cloudmessage.app` (+`.beta`, `.web`) | `gradle.properties` (`APP_PACKAGE`), `google-services.json` во всех модулях |
++| Уникальные account type / MIME-типы контактов / категория шортката (чтобы не конфликтовать с обычным Telegram) | `ContactsController.java`, `res/xml/*`, `MediaDataController.java`, `LaunchActivity.java`, `AndroidManifest.xml` |
++| Иконка лаунчера (обычная, круглая, адаптивная, монохромная) | `res/mipmap-*/ic_launcher*.png`, `cm_icon_*`, `res/drawable/cm_icon_bubble.xml` |
++| Логотип в шапке списка чатов и в сторис | `ui/Components/CloudMessageLogoDrawable.java`, `res/drawable-nodpi/cloudmessage_logo.png` |
++| Тёмно-синяя тема (navy + голубые акценты) по умолчанию при первом запуске | `assets/darkblue.attheme`, `ui/ActionBar/Theme.java` |
++
++## Что нужно сделать перед сборкой (обязательно)
++
++1. **Свой `api_id` / `api_hash`** — https://my.telegram.org → API development tools.
++   Впишите в `TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java` (`APP_ID`, `APP_HASH`).
++   Сейчас там тестовые значения из оригинального репозитория — для публикации они не годятся.
++2. **Свой keystore**: положите `release.keystore` в `TMessagesProj/config/` и пропишите пароли/алиас в `gradle.properties`.
++3. **Свой Firebase** (нужен для пушей): создайте приложения `com.cloudmessage.app`, `com.cloudmessage.app.beta`
++   и замените `TMessagesProj_App/google-services.json`. Без этого приложение соберётся, но push-уведомления работать не будут.
++4. Android Studio, NDK `27.2.12479018`, Android SDK 36, затем:
++   `./gradlew :TMessagesProj_App:assembleAfatRelease` (или `assembleAfatDebug` для отладочной сборки).
++   Сборка нативной части долгая и требует много места на диске.
++
++## Ограничения
++
++- Не используйте имя и логотип Telegram (см. исходный README) — в форке они заменены.
++- Остальные тексты интерфейса, где слово «Telegram» означает сам сервис, не менялись.
++- Альтернативные иконки из настроек («Vintage», «Aqua», «Premium» и т. д.) остались оригинальными.
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,9 @@
++## CloudMessage
++
++Неофициальный форк Telegram для Android. Что изменено и как собрать — в [CLOUDMESSAGE.md](CLOUDMESSAGE.md).
++
++---
++
+ ## Telegram messenger for Android
+ 
+ [Telegram](https://telegram.org) is a messaging app with a focus on speed and security. It’s superfast, simple and free.
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -15,7 +15,7 @@
+ #Sat Mar 12 05:53:50 MSK 2016
+ APP_VERSION_CODE=7421
+ APP_VERSION_NAME=13.4.6
+-APP_PACKAGE=org.telegram.messenger
++APP_PACKAGE=com.cloudmessage.app
+ IS_PRIVATE=false
+ RELEASE_KEY_PASSWORD=android
+ RELEASE_KEY_ALIAS=androidkey
+--- a/TMessagesProj_AppStandalone/google-services.json
++++ b/TMessagesProj_AppStandalone/google-services.json
+@@ -10,7 +10,7 @@
+       "client_info": {
+         "mobilesdk_app_id": "1:760348033671:android:f6afd7b67eae3860",
+         "android_client_info": {
+-          "package_name": "org.telegram.messenger"
++          "package_name": "com.cloudmessage.app"
+         }
+       },
+       "oauth_client": [
+@@ -39,7 +39,7 @@
+       "client_info": {
+         "mobilesdk_app_id": "1:760348033671:android:dc022572c167a16c",
+         "android_client_info": {
+-          "package_name": "org.telegram.messenger.beta"
++          "package_name": "com.cloudmessage.app.beta"
+         }
+       },
+       "oauth_client": [
+@@ -68,7 +68,7 @@
+       "client_info": {
+         "mobilesdk_app_id": "1:760348033671:android:7396e651423888c3f66e22",
+         "android_client_info": {
+-          "package_name": "org.telegram.messenger.web"
++          "package_name": "com.cloudmessage.app.web"
+         }
+       },
+       "oauth_client": [
+--- a/TMessagesProj/src/main/AndroidManifest.xml
++++ b/TMessagesProj/src/main/AndroidManifest.xml
+@@ -258,7 +258,7 @@
+             <intent-filter>
+                 <action android:name="android.intent.action.VIEW"/>
+                 <category android:name="android.intent.category.DEFAULT"/>
+-                <data android:mimeType="vnd.android.cursor.item/vnd.org.telegram.messenger.android.profile"/>
++                <data android:mimeType="vnd.android.cursor.item/vnd.com.cloudmessage.app.android.profile"/>
+             </intent-filter>
+             <intent-filter>
+                 <action android:name="android.intent.action.VIEW"/>
+@@ -314,8 +314,8 @@
+             <intent-filter>
+                 <action android:name="android.intent.action.VIEW"/>
+                 <category android:name="android.intent.category.DEFAULT"/>
+-                <data android:mimeType="vnd.android.cursor.item/vnd.org.telegram.messenger.android.call"/>
+-                <data android:mimeType="vnd.android.cursor.item/vnd.org.telegram.messenger.android.call.video"/>
++                <data android:mimeType="vnd.android.cursor.item/vnd.com.cloudmessage.app.android.call"/>
++                <data android:mimeType="vnd.android.cursor.item/vnd.com.cloudmessage.app.android.call.video"/>
+             </intent-filter>
+         </activity-alias>
+         <activity
+--- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+@@ -3438,7 +3438,7 @@
+             } else {
+                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
+                 statusDrawable.center = true;
+-                logoDrawable = context.getResources().getDrawable(R.drawable.telegram_logo_2).mutate();
++                logoDrawable = new org.telegram.ui.Components.CloudMessageLogoDrawable(context, 26, 20);
+                 logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());
+                 // a new drawable (also when the view is recreated after a theme switch made elsewhere): remember its tint, the
+                 // theme hook only recolors when the color differs from the last one applied
+--- a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+@@ -2925,9 +2925,9 @@
+                                             NotificationCenter.getInstance(intentAccount[0]).postNotificationName(NotificationCenter.closeChats);
+                                             push_user_id = userId;
+                                             String mimeType = cursor.getString(cursor.getColumnIndex(ContactsContract.Data.MIMETYPE));
+-                                            if (TextUtils.equals(mimeType, "vnd.android.cursor.item/vnd.org.telegram.messenger.android.call")) {
++                                            if (TextUtils.equals(mimeType, "vnd.android.cursor.item/vnd.com.cloudmessage.app.android.call")) {
+                                                 audioCallUser = true;
+-                                            } else if (TextUtils.equals(mimeType, "vnd.android.cursor.item/vnd.org.telegram.messenger.android.call.video")) {
++                                            } else if (TextUtils.equals(mimeType, "vnd.android.cursor.item/vnd.com.cloudmessage.app.android.call.video")) {
+                                                 videoCallUser = true;
+                                             }
+                                         }
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
+@@ -3723,13 +3723,13 @@
+         themeInfo.previewOutColor = 0xff82a8e3;
+         themeInfo.sortIndex = 3;
+         themeInfo.setAccentColorOptions(
+-                new int[]    {                    0xFF927BD4,                    0xFF698AFB,                    0xFF23A7F0,                    0xFF7B71D1,                    0xFF69B955,                    0xFF2990EA,                    0xFF7082E9,                    0xFF66BAED,                    0xff3685fa,                    0xff46c8ed,                    0xff64AC5F,                    0xffeb7cb1,                    0xffee902a,                    0xffa281f0,                    0xffd34324,                    0xffeebd34,                    0xff7f8fab,                    0xff3581e3 },
++                new int[]    {                    0xFF927BD4,                    0xFF698AFB,                    0xFF23A7F0,                    0xFF7B71D1,                    0xFF69B955,                    0xFF2990EA,                    0xFF7082E9,                    0xFF66BAED,                    0xff3685fa,                    0xff46c8ed,                    0xff64AC5F,                    0xffeb7cb1,                    0xffee902a,                    0xffa281f0,                    0xffd34324,                    0xffeebd34,                    0xff7f8fab,                    0xff2B8CFF },
+                 new int[]    {                    0xFF9D5C99,                    0xFF635545,                    0xFF31818B,                    0xFFAD6426,                    0xFF4A7034,                    0xFF335D82,                    0xFF36576F,                    0xFF597563,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000 },
+                 new int[]    {                    0xFF604DA8,                    0xFF685D4C,                    0xFF1B6080,                    0xFF99354E,                    0xFF275D3B,                    0xFF317A98,                    0xFF376E87,                    0xFF5E7370,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000 },
+-                new int[]    {                    0xFF271e2e,                    0xFF171a22,                    0xFF071e1f,                    0xFF100f13,                    0xFF0e1811,                    0xFF0b131c,                    0xFF1d2129,                    0xFF202c2a,                    0xff0e141a,                    0xff162325,                    0xff161d15,                    0xff24191e,                    0xff251b13,                    0xff1f1d29,                    0xff22160e,                    0xff272115,                    0xff171a1b,                    0xff0e141a },
+-                new int[]    {                    0xFF110e13,                    0xFF26262e,                    0xFF141d26,                    0xFF221a27,                    0xFF1f2818,                    0xFF192330,                    0xFF12161a,                    0xFF141a1e,                    0xff172431,                    0xff0e1718,                    0xff172719,                    0xff23171c,                    0xff201408,                    0xff14131c,                    0xff2d1d16,                    0xff1a160d,                    0xff212328,                    0xff172431 },
+-                new int[]    {                    0xFF2b1e2b,                    0xFF15151b,                    0xFF0c151a,                    0xFF0e0f13,                    0xFF0b170f,                    0xFF131822,                    0xFF17242d,                    0xFF16202b,                    0xff0f171e,                    0xff1e2e2e,                    0xff141e14,                    0xff2b1929,                    0xff2e1f15,                    0xff292331,                    0xff23140c,                    0xff292414,                    0xff181a1d,                    0xff0f171e },
+-                new int[]    {                    0xFF161227,                    0xFF1a1916,                    0xFF0d272c,                    0xFF271d29,                    0xFF171d19,                    0xFF172331,                    0xFF111521,                    0xFF051717,                    0xff141c2b,                    0xff121f1f,                    0xff1c261a,                    0xff1f141d,                    0xff1b130a,                    0xff17131b,                    0xff2d1924,                    0xff1e170e,                    0xff212228,                    0xff141c2b },
++                new int[]    {                    0xFF271e2e,                    0xFF171a22,                    0xFF071e1f,                    0xFF100f13,                    0xFF0e1811,                    0xFF0b131c,                    0xFF1d2129,                    0xFF202c2a,                    0xff0e141a,                    0xff162325,                    0xff161d15,                    0xff24191e,                    0xff251b13,                    0xff1f1d29,                    0xff22160e,                    0xff272115,                    0xff171a1b,                    0xff030A1A },
++                new int[]    {                    0xFF110e13,                    0xFF26262e,                    0xFF141d26,                    0xFF221a27,                    0xFF1f2818,                    0xFF192330,                    0xFF12161a,                    0xFF141a1e,                    0xff172431,                    0xff0e1718,                    0xff172719,                    0xff23171c,                    0xff201408,                    0xff14131c,                    0xff2d1d16,                    0xff1a160d,                    0xff212328,                    0xff07122A },
++                new int[]    {                    0xFF2b1e2b,                    0xFF15151b,                    0xFF0c151a,                    0xFF0e0f13,                    0xFF0b170f,                    0xFF131822,                    0xFF17242d,                    0xFF16202b,                    0xff0f171e,                    0xff1e2e2e,                    0xff141e14,                    0xff2b1929,                    0xff2e1f15,                    0xff292331,                    0xff23140c,                    0xff292414,                    0xff181a1d,                    0xff061330 },
++                new int[]    {                    0xFF161227,                    0xFF1a1916,                    0xFF0d272c,                    0xFF271d29,                    0xFF171d19,                    0xFF172331,                    0xFF111521,                    0xFF051717,                    0xff141c2b,                    0xff121f1f,                    0xff1c261a,                    0xff1f141d,                    0xff1b130a,                    0xff17131b,                    0xff2d1924,                    0xff1e170e,                    0xff212228,                    0xff0A1A3A },
+                 new int[]    {                            11,                            12,                            13,                            14,                            15,                            16,                            17,                            18,                             0,                             1,                             2,                             3,                             4,                             5,                             6,                             7,                             8,                             9 },
+                 new String[] { "O-wmAfBPSFADAAAA4zINVfD_bro", "RepJ5uE_SVABAAAAr4d0YhgB850", "dk_wwlghOFACAAAAfz9xrxi6euw", "9LW_RcoOSVACAAAAFTk3DTyXN-M", "PllZ-bf_SFAEAAAA8crRfwZiDNg", "-Xc-np9y2VMCAAAARKr0yNNPYW0", "kO4jyq55SFABAAAA0WEpcLfahXk", "CJNyxPMgSVAEAAAAvW9sMwc51cw", "fqv01SQemVIBAAAApND8LDRUhRU", "RepJ5uE_SVABAAAAr4d0YhgB850", "CJNyxPMgSVAEAAAAvW9sMwc51cw", "9LW_RcoOSVACAAAAFTk3DTyXN-M", "9GcNVISdSVADAAAAUcw5BYjELW4", "F5oWoCs7QFACAAAAgf2bD_mg8Bw", "9ShF73d1MFIIAAAAjWnm8_ZMe8Q", "3rX-PaKbSFACAAAAEiHNvcEm6X4", "dk_wwlghOFACAAAAfz9xrxi6euw", "fqv01SQemVIBAAAApND8LDRUhRU" },
+                 new int[]    {                           225,                            45,                           225,                           135,                            45,                           225,                            45,                             0,                             0,                             0,                             0,                             0,                             0,                             0,                             0,                             0,                             0,                             0 },
+@@ -3862,6 +3862,11 @@
+             final ThemeInfo themeDarkBlue = themesDict.get("Dark Blue");
+ 
+             String theme = preferences.getString("theme", null);
++            if (theme == null && !preferences.contains("nighttheme")) {
++                // CloudMessage: по умолчанию тёмно-синяя тема
++                theme = "Dark";
++                preferences.edit().putString("theme", "Dark").putString("nighttheme", "Dark").apply();
++            }
+             if ("Default".equals(theme)) {
+                 applyingTheme = themesDict.get("Blue");
+                 applyingTheme.currentAccentId = DEFALT_THEME_ACCENT_ID;
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/CloudMessageLogoDrawable.java
+@@ -0,0 +1,94 @@
++package org.telegram.ui.Components;
++
++import static org.telegram.messenger.AndroidUtilities.dp;
++
++import android.content.Context;
++import android.graphics.Bitmap;
++import android.graphics.BitmapFactory;
++import android.graphics.Canvas;
++import android.graphics.ColorFilter;
++import android.graphics.Paint;
++import android.graphics.PixelFormat;
++import android.graphics.Rect;
++import android.graphics.RectF;
++import android.graphics.drawable.Drawable;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++
++import org.telegram.messenger.AndroidUtilities;
++import org.telegram.messenger.R;
++
++/**
++ * Логотип CloudMessage для шапки списка чатов: иконка приложения + название.
++ * Замена вордмарка Telegram (telegram_logo_2). Цвет текста меняется через setColorFilter,
++ * иконка всегда рисуется в своих цветах.
++ */
++public class CloudMessageLogoDrawable extends Drawable {
++
++    private static Bitmap sIcon;
++
++    private final Paint iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
++    private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
++    private final RectF iconDst = new RectF();
++    private final String text;
++    private final int iconSize;
++    private final int gap;
++    private final int width;
++
++    public CloudMessageLogoDrawable(Context context, int iconSizeDp, int textSizeDp) {
++        if (sIcon == null) {
++            BitmapFactory.Options opts = new BitmapFactory.Options();
++            opts.inScaled = false;
++            sIcon = BitmapFactory.decodeResource(context.getResources(), R.drawable.cloudmessage_logo, opts);
++        }
++        text = context.getString(R.string.AppName);
++        iconSize = dp(iconSizeDp);
++        gap = dp(8);
++        textPaint.setColor(0xFFFFFFFF);
++        textPaint.setTypeface(AndroidUtilities.bold());
++        textPaint.setTextSize(dp(textSizeDp));
++        width = iconSize + gap + (int) Math.ceil(textPaint.measureText(text));
++    }
++
++    @Override
++    public void draw(@NonNull Canvas canvas) {
++        final Rect b = getBounds();
++        if (sIcon != null && !sIcon.isRecycled()) {
++            iconDst.set(b.left, b.top, b.left + iconSize, b.top + iconSize);
++            canvas.drawBitmap(sIcon, null, iconDst, iconPaint);
++        }
++        final Paint.FontMetrics fm = textPaint.getFontMetrics();
++        final float baseline = b.top + iconSize / 2f - (fm.ascent + fm.descent) / 2f;
++        canvas.drawText(text, b.left + iconSize + gap, baseline, textPaint);
++    }
++
++    @Override
++    public int getIntrinsicWidth() {
++        return width;
++    }
++
++    @Override
++    public int getIntrinsicHeight() {
++        return iconSize;
++    }
++
++    @Override
++    public void setAlpha(int alpha) {
++        iconPaint.setAlpha(alpha);
++        textPaint.setAlpha(alpha);
++        invalidateSelf();
++    }
++
++    @Override
++    public void setColorFilter(@Nullable ColorFilter colorFilter) {
++        // тонируем только текст, иконка остаётся как в логотипе
++        textPaint.setColorFilter(colorFilter);
++        invalidateSelf();
++    }
++
++    @Override
++    public int getOpacity() {
++        return PixelFormat.TRANSLUCENT;
++    }
++}
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Stories/DialogStoriesCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Stories/DialogStoriesCell.java
+@@ -336,11 +336,11 @@
+         telegramLogoView = new ImageView(context);
+         telegramLogoView.setContentDescription(getString(R.string.AppName));
+         telegramLogoView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+-        telegramLogoView.setImageResource(R.drawable.telegram_logo_2);
++        telegramLogoView.setImageDrawable(new org.telegram.ui.Components.CloudMessageLogoDrawable(context, 22, 17));
+         telegramLogoView.setColorFilter(getTextLogoColor(), PorterDuff.Mode.MULTIPLY);
+         telegramLogoView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+         telegramLogoView.setFocusableInTouchMode(true);
+-        addView(telegramLogoView, LayoutHelper.createFrame(90, 22));
++        addView(telegramLogoView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 22));
+ 
+         statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
+         statusDrawable.center = true;
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+@@ -31,7 +31,7 @@
+ 
+     // SafetyNet key for Google Identity SDK, set it to empty to disable
+     public static String SAFETYNET_KEY = "AIzaSyDqt8P-7F7CPCseMkOiVRgb1LY8RN1bvH8";
+-    public static String PLAYSTORE_APP_URL = "https://play.google.com/store/apps/details?id=org.telegram.messenger";
++    public static String PLAYSTORE_APP_URL = "https://play.google.com/store/apps/details?id=com.cloudmessage.app";
+     public static String HUAWEI_STORE_URL = "https://appgallery.huawei.com/app/C101184875";
+     public static String GOOGLE_AUTH_CLIENT_ID = "760348033671-81kmi3pi84p11ub8hp9a1funsv0rn2p9.apps.googleusercontent.com";
+ 
+@@ -83,7 +83,7 @@
+     private static Boolean betaApp;
+     public static boolean isBetaApp() {
+         if (betaApp == null) {
+-            betaApp = ApplicationLoader.applicationContext != null && "org.telegram.messenger.beta".equals(ApplicationLoader.applicationContext.getPackageName());
++            betaApp = ApplicationLoader.applicationContext != null && "com.cloudmessage.app.beta".equals(ApplicationLoader.applicationContext.getPackageName());
+         }
+         return betaApp;
+     }
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/ContactsController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/ContactsController.java
+@@ -391,7 +391,7 @@
+         Utilities.globalQueue.postRunnable(() -> {
+             AccountManager am = AccountManager.get(ApplicationLoader.applicationContext);
+             try {
+-                Account[] accounts = am.getAccountsByType("org.telegram.messenger");
++                Account[] accounts = am.getAccountsByType("com.cloudmessage.app");
+                 for (int a = 0; a < accounts.length; a++) {
+                     Account acc = accounts[a];
+                     boolean found = false;
+@@ -423,7 +423,7 @@
+                 readContacts();
+                 if (systemAccount == null) {
+                     try {
+-                        systemAccount = new Account("" + getUserConfig().getClientUserId(), "org.telegram.messenger");
++                        systemAccount = new Account("" + getUserConfig().getClientUserId(), "com.cloudmessage.app");
+                         am.addAccountExplicitly(systemAccount, "", null);
+                     } catch (Exception ignore) {
+ 
+@@ -437,7 +437,7 @@
+         try {
+             systemAccount = null;
+             AccountManager am = AccountManager.get(ApplicationLoader.applicationContext);
+-            Account[] accounts = am.getAccountsByType("org.telegram.messenger");
++            Account[] accounts = am.getAccountsByType("com.cloudmessage.app");
+             for (int a = 0; a < accounts.length; a++) {
+                 Account acc = accounts[a];
+                 boolean found = false;
+@@ -513,7 +513,7 @@
+                 AndroidUtilities.runOnUIThread(() -> {
+                     AccountManager am = AccountManager.get(ApplicationLoader.applicationContext);
+                     try {
+-                        Account[] accounts = am.getAccountsByType("org.telegram.messenger");
++                        Account[] accounts = am.getAccountsByType("com.cloudmessage.app");
+                         systemAccount = null;
+                         for (int a = 0; a < accounts.length; a++) {
+                             Account acc = accounts[a];
+@@ -531,7 +531,7 @@
+ 
+                     }
+                     try {
+-                        systemAccount = new Account("" + getUserConfig().getClientUserId(), "org.telegram.messenger");
++                        systemAccount = new Account("" + getUserConfig().getClientUserId(), "com.cloudmessage.app");
+                         am.addAccountExplicitly(systemAccount, "", null);
+                     } catch (Exception ignore) {
+ 
+@@ -2353,7 +2353,7 @@
+ 
+         builder = ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI);
+         builder.withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, rawContactId);
+-        builder.withValue(ContactsContract.Data.MIMETYPE, "vnd.android.cursor.item/vnd.org.telegram.messenger.android.profile");
++        builder.withValue(ContactsContract.Data.MIMETYPE, "vnd.android.cursor.item/vnd.com.cloudmessage.app.android.profile");
+         builder.withValue(ContactsContract.Data.DATA1, user.id);
+         builder.withValue(ContactsContract.Data.DATA2, "Telegram Profile");
+         builder.withValue(ContactsContract.Data.DATA3, LocaleController.formatString("ContactShortcutMessage", R.string.ContactShortcutMessage, phoneOrName));
+@@ -2362,7 +2362,7 @@
+ 
+         builder = ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI);
+         builder.withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, rawContactId);
+-        builder.withValue(ContactsContract.Data.MIMETYPE, "vnd.android.cursor.item/vnd.org.telegram.messenger.android.call");
++        builder.withValue(ContactsContract.Data.MIMETYPE, "vnd.android.cursor.item/vnd.com.cloudmessage.app.android.call");
+         builder.withValue(ContactsContract.Data.DATA1, user.id);
+         builder.withValue(ContactsContract.Data.DATA2, "Telegram Voice Call");
+         builder.withValue(ContactsContract.Data.DATA3, LocaleController.formatString("ContactShortcutVoiceCall", R.string.ContactShortcutVoiceCall, phoneOrName));
+@@ -2371,7 +2371,7 @@
+ 
+         builder = ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI);
+         builder.withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, rawContactId);
+-        builder.withValue(ContactsContract.Data.MIMETYPE, "vnd.android.cursor.item/vnd.org.telegram.messenger.android.call.video");
++        builder.withValue(ContactsContract.Data.MIMETYPE, "vnd.android.cursor.item/vnd.com.cloudmessage.app.android.call.video");
+         builder.withValue(ContactsContract.Data.DATA1, user.id);
+         builder.withValue(ContactsContract.Data.DATA2, "Telegram Video Call");
+         builder.withValue(ContactsContract.Data.DATA3, LocaleController.formatString("ContactShortcutVideoCall", R.string.ContactShortcutVideoCall, phoneOrName));
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MediaDataController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MediaDataController.java
+@@ -133,7 +133,7 @@
+             SPOILER_PATTERN = Pattern.compile("\\|\\|(.+?)\\|\\|"),
+             STRIKE_PATTERN = Pattern.compile("~~(.+?)~~");
+ 
+-    public static String SHORTCUT_CATEGORY = "org.telegram.messenger.SHORTCUT_SHARE";
++    public static String SHORTCUT_CATEGORY = "com.cloudmessage.app.SHORTCUT_SHARE";
+ 
+     private static volatile MediaDataController[] Instance = new MediaDataController[UserConfig.MAX_ACCOUNT_COUNT];
+     private static final Object[] lockObjects = new Object[UserConfig.MAX_ACCOUNT_COUNT];
+--- a/TMessagesProj/src/main/assets/darkblue.attheme
++++ b/TMessagesProj/src/main/assets/darkblue.attheme
+@@ -4,68 +4,68 @@
+ avatar_actionBarIconBlue=-1
+ actionBarWhiteSelector=285212671
+ actionBarDefaultSearch=-1
+-actionBarDefaultArchivedSelector=-12698049
++actionBarDefaultArchivedSelector=-15524303
+ actionBarDefaultArchivedIcon=-1
+ actionBarDefaultArchivedTitle=-1
+ actionBarDefaultArchivedSearch=-1
+ chat_unreadMessagesStartText=-620756993
+-chat_inFileBackgroundSelected=-12757128
+-windowBackgroundChecked=-11632213
+-radioBackgroundChecked=-10177041
+-dialogTextBlue=-10177041
+-dialog_inlineProgressBackground=-15393241
++chat_inFileBackgroundSelected=-14009251
++windowBackgroundChecked=-12083713
++radioBackgroundChecked=-12083713
++dialogTextBlue=-12083713
++dialog_inlineProgressBackground=-15920354
+ chat_inSentClockSelected=-7490861
+-windowBackgroundWhiteBlueIcon=-528890628
+-chat_goDownButtonCounterBackground=-11425042
+-actionBarActionModeDefault=-14273984
+-actionBarActionModeDefaultTop=-14536643
++windowBackgroundWhiteBlueIcon=-532177409
++chat_goDownButtonCounterBackground=-12083713
++actionBarActionModeDefault=-15327183
++actionBarActionModeDefaultTop=-15392977
+ actionBarActionModeReaction=318767103
+ actionBarActionModeReactionText=-1
+-actionBarActionModeReactionDot=-13287865
++actionBarActionModeReactionDot=-15326665
+ statisticChartHintLine=452984831
+ chats_menuPhone=-1816080163
+-chat_outViews=-7357217
+-chat_outViaBotNameText=-7551233
++chat_outViews=-12083713
++chat_outViaBotNameText=-12083713
+ chat_botKeyboardButtonText=-1
+-profile_actionPressedBackground=-11756844
++profile_actionPressedBackground=-12083713
+ key_chat_messagePanelVoiceLock=-1
+ chat_secretChatStatusText=-8812137
+ switchTrack=-10652540
+-gift_ribbon=-12492673
++gift_ribbon=-13877149
+ gift_ribbon_soldout=-8500415
+ chat_attachAudioBackground=-626837
+-location_sendLocationBackground=-9919529
+-actionBarDefaultSubmenuBackground=-14141368
+-switchTrackBlueThumb=-14866637
++location_sendLocationBackground=-12083713
++actionBarDefaultSubmenuBackground=-15129544
++switchTrackBlueThumb=-15656665
+ avatar_nameInMessageViolet=-7565846
+ emptyListPlaceholder=-8549479
+ chat_inAudioSelectedProgress=-1
+ chats_nameMessage=-1446156
+ chat_messagePanelShadow=1124073472
+ chat_inMediaIcon=-1
+-actionBarDefaultArchived=-13748149
++actionBarDefaultArchived=-15063494
+ chat_messagePanelCancelInlineBot=1692528895
+ voipgroup_topPanelGray=-10521727
+-dialogSearchBackground=-14010037
+-chat_outAudioSeekbarFill=-7944965
+-chat_botKeyboardButtonBackgroundPressed=-12956574
++dialogSearchBackground=-15063494
++chat_outAudioSeekbarFill=-12083713
++chat_botKeyboardButtonBackgroundPressed=-14536372
+ player_time=-8549479
+ chat_outFileProgressSelected=-1
+ chat_outTimeSelectedText=-4268038
+ chat_inFileProgressSelected=-1
+ chat_inAudioPerfomerText=-8812393
+-statisticChartBackZoomColor=-12145938
++statisticChartBackZoomColor=-12083713
+ player_button=-1
+ key_sheet_other=1140850687
+-chat_inContactNameText=-8796932
++chat_inContactNameText=-12083713
+ chats_menuPhoneCats=-8613724
+-chat_outPreviewLine=-6631937
++chat_outPreviewLine=-12083713
+ chat_messagePanelHint=1859907583
+-windowBackgroundGray=-15393241
+-chat_inViaBotNameText=-8796932
+-chat_outVoiceSeekbar=-429551165
++windowBackgroundGray=-16578022
++chat_inViaBotNameText=-12083713
++chat_outVoiceSeekbar=-431514113
+ player_actionBarTitle=-1
+-dialogGrayLine=-15790062
++dialogGrayLine=-16447474
+ chats_nameMessage_threeLines=-1446156
+ chat_inFileProgress=-1
+ dialogIcon=-7627862
+@@ -76,154 +76,154 @@
+ dialogSearchText=-1
+ actionBarTabUnactiveText=-7628894
+ chat_outAudioTitleText=-1
+-statisticChartActivePickerChart=-665688455
+-chat_emojiPanelBackground=-14866637
+-chats_unreadCounter=-10177041
++statisticChartActivePickerChart=-668320418
++chat_emojiPanelBackground=-15656665
++chats_unreadCounter=-10835457
+ groupcreate_hintText=-8549479
+ chat_inReplyMediaMessageSelectedText=-7490861
+-dialogCheckboxSquareUnchecked=-11245959
++dialogCheckboxSquareUnchecked=-14008994
+ chat_inMediaIconSelected=-1
+-chat_inBubble=-14471621
++chat_inBubble=-15850936
+ chat_emojiPanelStickerPackSelector=181267199
+-chat_unreadMessagesStartArrowIcon=-10851462
++chat_unreadMessagesStartArrowIcon=-14271905
+ windowBackgroundWhiteBlackText=-1
+-avatar_backgroundActionBarBlue=-14602949
+-dialogTextLink=-10177041
++avatar_backgroundActionBarBlue=-15459026
++dialogTextLink=-12083713
+ chat_outReactionButtonText=-1
+ chat_recordTime=-1
+-chat_status=-9192457
+-windowBackgroundWhiteBlueHeader=-8796932
+-files_folderIconBackground=-10637333
+-passport_authorizeBackgroundSelected=-11627561
++chat_status=-12083713
++windowBackgroundWhiteBlueHeader=-12083713
++files_folderIconBackground=-12083713
++passport_authorizeBackgroundSelected=-12083713
+ chat_outReactionButtonBackground=-1
+-switchTrackBlueChecked=-8333825
++switchTrackBlueChecked=-12083713
+ dialogShadowLine=335544320
+-profile_status=-9192457
++profile_status=-12083713
+ divider=-1795162112
+-chat_topPanelLine=-10576428
++chat_topPanelLine=-12083713
+ chat_inReplyMessageText=-1
+ dialogInputField=-8549479
+-windowBackgroundWhiteInputFieldActivated=-9522449
+-chat_attachGalleryBackground=-11692299
++windowBackgroundWhiteInputFieldActivated=-12083713
++chat_attachGalleryBackground=-12083713
+ chat_outInstantSelected=-4268038
+-actionBarDefaultSubmenuSeparator=-14733761
+-chat_outSentCheck=-7878657
++actionBarDefaultSubmenuSeparator=-15327183
++chat_outSentCheck=-12083713
+ key_graySectionText=-8549479
+ picker_disabledButton=-11047552
+-groupcreate_spanBackground=-13878194
+-dialogButton=-10177041
++groupcreate_spanBackground=-14997700
++dialogButton=-12083713
+ contextProgressInner1=1686212251
+ actionBarDefaultSubtitle=2111566591
+ chat_inContactPhoneText=-8812393
+-chat_inlineResultIcon=-8796932
++chat_inlineResultIcon=-12083713
+ chat_outBubbleGradientSelectedOverlay=352321535
+ chats_draft=-637778102
+-dialogLineProgress=-10576428
+-chat_outPreviewInstantText=-6631937
++dialogLineProgress=-12083713
++chat_outPreviewInstantText=-12083713
+ chat_inMenuSelected=-1517440301
+ avatar_backgroundOrange=-869276
+ avatar_background2Orange=-1734333
+-avatar_actionBarSelectorGreen=-12758164
++avatar_actionBarSelectorGreen=-14338476
+ chat_outLocationIcon=-1
+-chat_inLoaderSelected=-10445358
+-location_liveLocationProgress=-9919529
++chat_inLoaderSelected=-12083713
++location_liveLocationProgress=-12083713
+ text_RedBold=-1152913
+ chat_inBubbleShadow=838860800
+ chat_outAudioProgress=-1
+-stickers_menu=-10719105
+-player_progress=-10177041
+-chat_inReplyLine=-8796932
+-chat_inQuote=-8796932
++stickers_menu=-14205597
++player_progress=-12083713
++chat_inReplyLine=-12083713
++chat_inQuote=-12083713
+ chat_inAudioPerfomerSelectedText=-7490861
+-dialogBackground=-14602949
++dialogBackground=-16115142
+ bot_loadingIcon=520093695
+-gift_ribbon=-12492673
++gift_ribbon=-13877149
+ gift_ribbon_soldout=-8500415
+-dialogLineProgressBackground=-13548718
+-chat_inReplyNameText=-8796932
++dialogLineProgressBackground=-14931649
++chat_inReplyNameText=-12083713
+ chat_outAudioPerfomerSelectedText=-4268038
+ actionBarActionModeDefaultIcon=-1
+ text_RedRegular=-1152913
+ chat_outAudioSelectedProgress=-1
+ chat_messageTextOut=-328966
+-chat_inInstant=-8796932
+-groupcreate_cursor=-10177041
+-returnToCallBackground=-10639897
+-checkboxSquareUnchecked=-11245959
+-dialogCheckboxSquareDisabled=-12299422
+-chat_fieldOverlayText=-10177041
+-chat_messagePanelSend=-14509328
+-passport_authorizeBackground=-12352582
++chat_inInstant=-12083713
++groupcreate_cursor=-12083713
++returnToCallBackground=-12083713
++checkboxSquareUnchecked=-14008994
++dialogCheckboxSquareDisabled=-14536372
++chat_fieldOverlayText=-12083713
++chat_messagePanelSend=-14382337
++passport_authorizeBackground=-12083713
+ chat_inSentClock=-10653824
+-chats_menuTopShadow=789516
++chats_menuTopShadow=197897
+ avatar_nameInMessageRed=-1537928
+-chat_botSwitchToInlineText=-8796932
++chat_botSwitchToInlineText=-12083713
+ chats_nameMessageArchived=-8549479
+ avatar_nameInMessageOrange=-1528998
+ chats_pinnedIcon=-10982016
+-chat_attachActiveTab=-9781249
+-chat_replyPanelLine=1578572317
++chat_attachActiveTab=-12083713
++chat_replyPanelLine=1577651734
+ chat_outSentCheckSelected=-4268038
+ dialogSearchHint=-8419182
+ chat_inVenueInfoSelectedText=-7490861
+-dialogTextBlue2=-10177041
+-switchTrackBlueThumbChecked=-11632213
+-dialogTextBlue4=-10177041
++dialogTextBlue2=-12083713
++switchTrackBlueThumbChecked=-12083713
++dialogTextBlue4=-12083713
+ chat_attachUnactiveTab=-9596506
+ windowBackgroundWhiteGreenText=-10371737
+-actionBarTabActiveText=-9781249
++actionBarTabActiveText=-12083713
+ chat_emojiPanelIcon=-9996665
+ chat_topPanelMessage=1859974399
+ statisticChartSignatureAlpha=-1946157057
+ chat_emojiPanelTrendingDescription=-8549479
+ calls_callReceivedGreenIcon=-12001930
+ chats_pinnedOverlay=150994943
+-windowBackgroundWhiteInputField=-12035217
++windowBackgroundWhiteInputField=-14272426
+ avatar_backgroundRed=-1545110
+ avatar_background2Red=-2013369
+-chat_emojiPanelBadgeBackground=-11291403
+-chat_inForwardedNameText=-8796932
+-chats_actionBackground=-10509346
++chat_emojiPanelBadgeBackground=-12083713
++chat_inForwardedNameText=-12083713
++chats_actionBackground=-14979096
+ avatar_nameInMessageGreen=-8531855
+ chat_outContactNameText=-1
+-chat_inSiteNameText=-8796932
+-chat_linkSelectBackground=1516415459
+-windowBackgroundWhiteBlueText=-10177041
++chat_inSiteNameText=-12083713
++chat_linkSelectBackground=1514642943
++windowBackgroundWhiteBlueText=-11688961
+ avatar_nameInMessageCyan=-11285306
+-chat_inLocationBackground=-13417903
++chat_inLocationBackground=-14931649
+ radioBackground=-1635939431
+ profile_tabText=2027746559
+-contextProgressOuter1=-9914632
++contextProgressOuter1=-12083713
+ dialogTextGray3=-8549479
+ dialogTextGray2=-8549479
+ dialogTextGray4=-8549479
+-chat_searchPanelIcons=-8796932
+-windowBackgroundWhiteLinkText=-10572831
++chat_searchPanelIcons=-12083713
++windowBackgroundWhiteLinkText=-12083713
+ chat_inAudioSeekbarSelected=-9203285
+-chat_outVenueInfoText=-7357217
+-chat_outContactPhoneText=-7357217
+-chat_inAudioTitleText=-8796932
+-chat_messageLinkIn=-8796932
+-chats_menuBackground=-14998481
++chat_outVenueInfoText=-12083713
++chat_outContactPhoneText=-12083713
++chat_inAudioTitleText=-12083713
++chat_messageLinkIn=-12083713
++chats_menuBackground=-16379088
+ windowBackgroundCheckText=-1
+-chat_serviceBackground=-2110438831
++chat_serviceBackground=-2112083649
+ chats_secretIcon=-9316522
+-chat_inFileBackground=-13681590
+-chat_inBubbleSelected=-13546911
++chat_inFileBackground=-15129287
++chat_inBubbleSelected=-14536373
+ chat_mediaMenu=-1
+ chat_outViewsSelected=-4268038
+-chat_outInstant=-7551233
++chat_outInstant=-12083713
+ chat_emojiPanelShadowLine=838860800
+ profile_tabSelector=350681087
+ actionBarDefaultSearchPlaceholder=2027746559
+ actionBarActionModeDefaultSelector=433780735
+-chat_outForwardedNameText=-7551233
+-dialogRoundCheckBox=-15033089
++chat_outForwardedNameText=-12083713
++dialogRoundCheckBox=-15104769
+ chat_emojiPanelTrendingTitle=-1
+-actionBarTabLine=-10179073
+-chat_stickersHintPanel=-13484721
++actionBarTabLine=-12083713
++chat_stickersHintPanel=-14997443
+ chat_outSiteNameText=-1
+-windowBackgroundWhite=-14866637
++windowBackgroundWhite=-16313814
+ chat_compact_backgroundGradient=0
+ chat_compact_glassOutline=0
+ chat_compact_glassShadow=0
+@@ -231,8 +231,8 @@
+ chat_compact_topicSeparatorText=-1
+ chat_compact_inputGlassOutline=0
+ chat_compact_buttonGlassOutline=0
+-chat_compact_fadeEdge=-14866637
+-chat_compact_fadeMiddle=-1558370509
++chat_compact_fadeEdge=-15656665
++chat_compact_fadeMiddle=-1559160537
+ chat_compact_actionBackground=452984831
+ chat_compact_actionText=-1
+ chat_compact_actionIcon=-1
+@@ -257,234 +257,234 @@
+ chat_compact_spokenWord=-1
+ chat_compact_outAccent=-1
+ chat_compact_outAccentFill=-1
+-chat_compact_outAccentIcon=-15065823
++chat_compact_outAccentIcon=-16117991
+ chat_compact_outSecondaryText=-2130706433
+ chat_compact_outAccentLight=536870911
+ chat_compact_outAccentBorder=872415231
+ chat_compact_reactionBackground=452984831
+ chat_compact_reactionText=-1
+ chat_compact_reactionBackgroundSelected=-1
+-chat_compact_reactionTextSelected=-15065823
++chat_compact_reactionTextSelected=-16117991
+ chat_inVoiceSeekbarSelected=-9203285
+ dialogTextGray=-8549479
+-chat_messageLinkOut=-6631937
+-avatar_backgroundArchived=-13087910
+-picker_badge=-11097097
++chat_messageLinkOut=-12083713
++avatar_backgroundArchived=-14734010
++picker_badge=-12083713
+ chat_outFileInfoSelectedText=-4268038
+ chats_tabletSelectedOverlay=268435455
+ chat_outAudioDurationSelectedText=-4268038
+-undo_background=-231982259
+-premiumGradientBackground3=-15525343
+-premiumGradientBackground4=-15328990
+-premiumGradientBackground1=-14604747
+-premiumGradientBackground2=-15394271
+-premiumStarGradient1=-15436801
++undo_background=-233101508
++premiumGradientBackground3=-16052199
++premiumGradientBackground4=-16051942
++premiumGradientBackground1=-15590871
++premiumGradientBackground2=-16052199
++premiumStarGradient1=-15498753
+ premiumStarGradient2=-4167942
+ dialogTextHint=-8549479
+-statisticChartLine_blue=-11362305
++statisticChartLine_blue=-12083713
+ statisticChartLine_indigo=-7906078
+ statisticChartLine_red=-832444
+-statisticChartLine_lightblue=-12814100
++statisticChartLine_lightblue=-12543489
+ statisticChartLine_lightgreen=-7352519
+ statisticChartLine_golden=-2184161
+ statisticChartLine_green=-12729793
+ statisticChartLine_orange=-881607
+-color_blue=-11362305
++color_blue=-12083713
+ color_purple=-7906078
+ color_red=-832444
+-color_lightblue=-12814100
++color_lightblue=-12543489
+ color_lightgreen=-7352519
+ color_yellow=-2184161
+ color_green=-12729793
+ color_orange=-881607
+-chat_topPanelTitle=-9719066
+-chat_inAudioCacheSeekbar=-11443856
++chat_topPanelTitle=-12083713
++chat_inAudioCacheSeekbar=-14535081
+ chat_outContactIcon=-1
+ chat_inFileInfoText=-8812137
+ avatar_subtitleInProfileBlue=-7628894
+-chat_inPreviewLine=-8796932
+-profile_creatorIcon=-10177041
+-profile_actionBackground=-10376479
+-chats_sentCheck=-10177041
+-statisticChartInactivePickerChart=-936297140
+-chats_unreadCounterMuted=-12692893
+-chat_outVoiceSeekbarFill=-7944965
+-chat_outReplyLine=-6631937
++chat_inPreviewLine=-12083713
++profile_creatorIcon=-12083713
++profile_actionBackground=-12083713
++chats_sentCheck=-12083713
++statisticChartInactivePickerChart=-937810373
++chats_unreadCounterMuted=-14536115
++chat_outVoiceSeekbarFill=-12083713
++chat_outReplyLine=-12083713
+ chat_messagePanelIcons=1860235519
+ chat_inReplyMediaMessageText=-8812393
+ inappPlayerTitle=1859974399
+-chat_emojiPanelIconSelected=-10177041
+-progressCircle=-10177027
+-chat_inContactBackground=-10445358
+-chat_botKeyboardButtonBackground=-14076347
++chat_emojiPanelIconSelected=-12083713
++progressCircle=-12083713
++chat_inContactBackground=-12083713
++chat_botKeyboardButtonBackground=-15195339
+ chats_menuItemIcon=-8483430
+ chat_outVenueInfoSelectedText=-4268038
+ wallpaperFileOffset=-1
+ chat_outBubbleShadow=838860800
+-checkboxSquareBackground=-10177051
++checkboxSquareBackground=-12083713
+ chat_mediaSentClock=-1291845633
+ files_folderIcon=-1
+-switchTrackBlue=-10984850
++switchTrackBlue=-14535339
+ chat_topPanelClose=1859974399
+-chats_verifiedBackground=-10177041
++chats_verifiedBackground=-12739585
+ chat_inTimeSelectedText=-7490861
+-chat_outFileBackgroundSelected=-11368002
+-chat_outVoiceSeekbarSelected=-9263908
++chat_outFileBackgroundSelected=-12083713
++chat_outVoiceSeekbarSelected=-12083713
+ windowBackgroundWhiteGrayIcon=-8549479
+ profile_verifiedCheck=-1
+ listSelectorSDK21=350681087
+-key_chat_messagePanelVoiceLockBackground=-13548712
++key_chat_messagePanelVoiceLockBackground=-14799804
+ chat_outFileNameText=-1
+-picker_enabledButton=-9781249
+-inappPlayerBackground=-14602949
++picker_enabledButton=-12083713
++inappPlayerBackground=-15459026
+ avatar_nameInMessagePink=-1543014
+ windowBackgroundWhiteGrayText=-8549479
+ statisticChartSignature=-1214008894
+ actionBarDefaultSubmenuItemIcon=-1
+ chat_attachPollBackground=-2183099
+-avatar_nameInMessageBlue=-10703382
++avatar_nameInMessageBlue=-12083713
+ dialogTextBlack=-592138
+-actionBarDefault=-14406343
+-location_placeLocationBackground=-9919529
++actionBarDefault=-16379088
++location_placeLocationBackground=-12083713
+ profile_actionIcon=-1
+-windowBackgroundUnchecked=-14866637
++windowBackgroundUnchecked=-15656665
+ actionBarDefaultSelector=516942079
+-chats_menuTopShadow=-1542185690
+-chat_outAudioPerfomerText=-7357217
+-sharedMedia_startStopLoadIcon=-10177041
+-chat_serviceBackgroundSelected=-1773700178
+-inappPlayerPlayPause=-10177041
++chats_menuTopShadow=-1542647011
++chat_outAudioPerfomerText=-12083713
++sharedMedia_startStopLoadIcon=-12083713
++chat_serviceBackgroundSelected=-1773691393
++inappPlayerPlayPause=-12083713
+ chat_inVenueInfoText=-8812137
+-checkboxSquareDisabled=1682199394
+-chat_replyPanelIcons=-14509328
+-fastScrollInactive=-12760487
++checkboxSquareDisabled=1679962444
++chat_replyPanelIcons=-14382337
++fastScrollInactive=-14734011
+ chat_outSentClockSelected=-4268038
+-featuredStickers_addedIcon=-10177041
++featuredStickers_addedIcon=-12083713
+ chat_goDownButtonCounter=-1
+-switchTrackBlueSelectorChecked=848091135
+-chat_outFileBackground=-12095334
++switchTrackBlueSelectorChecked=843554303
++chat_outFileBackground=-12083713
+ chats_name=-1446156
+ premiumStartSmallStarsColor=1904435967
+ switchTrackBlueSelector=431611386
+-chat_outBubbleSelected=-11829841
+-avatar_backgroundInProfileBlue=-11232035
++chat_outBubbleSelected=-12083713
++avatar_backgroundInProfileBlue=-12083713
+ chat_inFileNameText=-1
+ inappPlayerPerformer=-1
+ chat_inInstantSelected=-5648402
+-chat_outFileInfoText=-7357217
++chat_outFileInfoText=-12083713
+ chat_inLocationIcon=-1
+ chat_outContactPhoneSelectedText=-4268038
+-chat_unreadMessagesStartBackground=-14339006
+-chat_inLoaderPhoto=-14404542
++chat_unreadMessagesStartBackground=-15261389
++chat_inLoaderPhoto=-15261389
+ chat_inFileInfoSelectedText=-7490861
+-chat_wallpaper=-15393241
++chat_wallpaper=-16578022
+ chat_outMenuSelected=-541138950
+ chat_muteIcon=1019012607
+-chat_selectedBackground=710909411
++chat_selectedBackground=709336575
+ chat_inAudioDurationText=-8746857
+ chat_secretTimeText=-3679765
+ groupcreate_sectionText=-1711276033
+ actionBarDefaultSubmenuItem=-1
+-chats_actionMessage=-10178583
+-chat_addContact=-8796932
++chats_actionMessage=-12083713
++chat_addContact=-12083713
+ avatar_actionBarSelectorBlue=518452735
+-switchTrackChecked=-10378281
++switchTrackChecked=-12083713
+ windowBackgroundWhiteHintText=-8549479
+-chat_inLoader=-10445358
++chat_inLoader=-12083713
+ chat_adminSelectedText=-7490861
+ groupcreate_spanText=-657931
+-player_actionBarSelector=-13483693
+-key_player_progressCachedBackground=-11245182
+-chat_outTimeText=-7357217
+-chat_outBubble=-12689014
++player_actionBarSelector=-14865856
++key_player_progressCachedBackground=-12083713
++chat_outTimeText=-12083713
++chat_outBubble=-14848024
+ statisticChartChevronColor=-9012091
+ chats_menuItemText=-184549377
+ chats_message=-8549479
+-chat_outReplyNameText=-6631937
+-chats_menuTopBackgroundCats=-14471105
+-chat_outReplyMediaMessageText=-7357217
+-chat_textSelectBackground=1516415459
++chat_outReplyNameText=-12083713
++chats_menuTopBackgroundCats=-15327183
++chat_outReplyMediaMessageText=-12083713
++chat_textSelectBackground=1514642943
+ chat_messagePanelVoiceDelete=-1
+ chat_inAudioProgress=-1
+ chat_inReactionButtonTextSelected=-1
+ chats_date=-9207925
+ chat_messagePanelText=-1
+-actionBarTabSelector=926307434
++actionBarTabSelector=925185362
+ key_sheet_scrollUp=637534207
+-player_buttonActive=-10177041
+-chat_outContactBackground=-9919529
+-sharedMedia_linkPlaceholder=-14207163
+-windowBackgroundWhiteBlueText7=-8796932
+-windowBackgroundWhiteBlueText3=-10177041
+-windowBackgroundWhiteBlueText2=-8796932
+-windowBackgroundWhiteBlueText5=-10177041
+-windowBackgroundWhiteBlueText4=-10177041
++player_buttonActive=-12083713
++chat_outContactBackground=-12083713
++sharedMedia_linkPlaceholder=-15195339
++windowBackgroundWhiteBlueText7=-11688961
++windowBackgroundWhiteBlueText3=-11688961
++windowBackgroundWhiteBlueText2=-11688961
++windowBackgroundWhiteBlueText5=-11688961
++windowBackgroundWhiteBlueText4=-11688961
+ chat_inViewsSelected=-7490861
+-windowBackgroundWhiteLinkSelection=862238205
+-player_background=-14734794
++windowBackgroundWhiteLinkSelection=860331519
++player_background=-15590614
+ inappPlayerClose=1859974399
+ chat_outMediaIcon=-1
+ chats_message_threeLines=-8549479
+ player_actionBarSubtitle=2027746559
+-chat_outAudioCacheSeekbar=-10120765
++chat_outAudioCacheSeekbar=-12083713
+ chat_attachContactBackground=-2183099
+-chats_sentClock=-11772054
+-chat_inAudioSeekbar=-11443856
++chats_sentClock=-14601390
++chat_inAudioSeekbar=-14535081
+ dialogSearchIcon=-8945521
+-chat_inPreviewInstantText=-8796932
+-chats_archiveBackground=-11036980
+-dialog_liveLocationProgress=-9919529
++chat_inPreviewInstantText=-12083713
++chats_archiveBackground=-12083713
++dialog_liveLocationProgress=-12083713
+ chat_inViews=-8812137
+-chat_outLoaderSelected=-9919529
+-dialogButtonSelector=-13483690
+-chats_archivePinBackground=-13746613
++chat_outLoaderSelected=-12083713
++dialogButtonSelector=-14800061
++chats_archivePinBackground=-15063494
+ player_actionBarItems=-1
+ chat_sentError=-633010
+-player_progressBackground=-13023400
++player_progressBackground=-14799804
+ chat_inAudioDurationSelectedText=-7490861
+ windowBackgroundWhiteGrayText2=1878130175
+-chat_outAudioSeekbarSelected=-9461802
++chat_outAudioSeekbarSelected=-12083713
+ windowBackgroundWhiteGrayText8=-8549479
+ windowBackgroundWhiteGrayText5=-8549479
+ windowBackgroundWhiteGrayText6=-8549479
+ windowBackgroundWhiteGrayText3=-8549479
+ windowBackgroundWhiteGrayText4=-931296359
+ chat_inTimeText=-645885536
+-dialogRadioBackground=-11245959
++dialogRadioBackground=-14008994
+ statisticChartRipple=748994002
+ chat_outReplyMessageText=-1
+ chat_recordedVoiceDot=-1221292
+-chat_messagePanelBackground=-14602949
++chat_messagePanelBackground=-16115142
+ chat_inReactionButtonText=-1
+-chat_inVoiceSeekbarFill=-10177041
+-graySection=-15459033
+-chat_outAudioSeekbar=-429551165
+-chats_muteIcon=-11640982
++chat_inVoiceSeekbarFill=-12083713
++graySection=-15920354
++chat_outAudioSeekbar=-431514113
++chats_muteIcon=-14601390
+ chat_inVoiceSeekbar=-10653824
+ chat_outFileProgress=-1
+-profile_verifiedBackground=-10177027
+-chat_outLoader=-9919529
++profile_verifiedBackground=-12083713
++chat_outLoader=-12083713
+ windowBackgroundWhiteGreenText2=-10366101
+-chat_replyPanelName=-8796932
++chat_replyPanelName=-12083713
+ chat_outMediaIconSelected=-1
+-windowBackgroundWhiteValueText=-528890628
+-chat_outAudioDurationText=-7357217
+-chat_outMenu=-9594162
+-chat_goDownButton=-14602949
++windowBackgroundWhiteValueText=-532177409
++chat_outAudioDurationText=-12083713
++chat_outMenu=-12083713
++chat_goDownButton=-15459026
+ statisticChartActiveLine=855638015
+ chats_secretName=-9316522
+ chat_inMenu=2039722445
+-chat_recordVoiceCancel=-9192978
++chat_recordVoiceCancel=-12083713
+ chat_outReplyMediaMessageSelectedText=-1
+ chat_messageTextIn=-328966
+ chats_attachMessage=-8548712
+-chat_topPanelBackground=-14602949
+-chat_outSentClock=-8213557
+-dialogBackgroundGray=-14932431
++chat_topPanelBackground=-15459026
++chat_outSentClock=-12083713
++dialogBackgroundGray=-15656922
+ chat_searchPanelText=-1
+ chat_inContactIcon=-1
+ code_comment=-2130706433
+-chat_outCodeBackground=857487708
++chat_outCodeBackground=857024583
+ chat_inCodeBackground=-1
+ code_keyword=-27776
+ code_constant=-27776
+@@ -494,36 +494,37 @@
+ code_number=-10887465
+ code_comment=2147483647
+ iv_background=-16777216
+-iv_backgroundGray=-14737633
++iv_backgroundGray=-16183784
+ iv_navigationBackground=-16777216
+-table_background=177390847
++table_background=172465663
+ table_border=436207615
+ dialogCardShadow=1073741824
+-dialogTopBackground=-13473128
++dialogTopBackground=-12083713
+ share_icon=-1
+ share_linkText=-1207959553
+ share_linkBackground=352321535
+ glass_defaultIcon=-1593835521
+ glass_defaultText=-1593835521
+-glass_targetMainTabs=-14668226
+-glass_targetMainTopPanel=-14470847
++glass_targetMainTabs=-15392976
++glass_targetMainTopPanel=-15326926
+ chat_lockIcon=-1
+ stories_circle_closeFriends1=-3544264
+ stories_circle_closeFriends2=-16137881
+ stories_circle_dialog1=-11866795
+-stories_circle_dialog2=-11680769
++stories_circle_dialog2=-12083713
+ stories_circle1=-12984516
+-stories_circle2=-11682817
++stories_circle2=-12083713
+ chat_msgIvButtonDefaultIn=#ff2a3745
+ chat_msgIvButtonPrimaryIn=#ff229af0
+-chat_msgIvButtonPrimaryInPressed=-12412453
++chat_msgIvButtonPrimaryInPressed=-12083713
+ chat_msgIvButtonPrimaryInText=#ffffffff
+ chat_msgIvButtonPrimaryOut=#ff229af0
+-chat_msgIvButtonPrimaryOutPressed=-12412453
++chat_msgIvButtonPrimaryOutPressed=-12083713
+ chat_msgIvButtonPrimaryOutText=#ffffffff
+ chat_msgIvButtonDangerInText=#ffff6d6d
+ chat_msgIvButtonSuccessInText=#ff78ff7b
+ chat_msgIvButtonDefaultInlineInText=#ff298acf
+ chat_msgIvButtonDefaultInlineIn=#19298acf
+ chat_msgIvButtonDefaultInlineInPressed=#28298acf
+-wallet_out_commentBorder=-11971487
++wallet_out_commentBorder=-14799285
++telegram_color_dialogsLogo=-1
+--- a/TMessagesProj/src/main/res/values-ko/strings.xml
++++ b/TMessagesProj/src/main/res/values-ko/strings.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="AppName">텔레그램</string>
+-    <string name="AppNameBeta">텔레그램</string>
++    <string name="AppName">CloudMessage</string>
++    <string name="AppNameBeta">CloudMessage Beta</string>
+     <string name="LanguageName">한국어</string>
+     <string name="English">영어</string>
+     <string name="LanguageNameInEnglish">한국어</string>
+--- a/TMessagesProj/src/main/res/values-it/strings.xml
++++ b/TMessagesProj/src/main/res/values-it/strings.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="AppName">Telegram</string>
+-    <string name="AppNameBeta">Telegram Beta</string>
++    <string name="AppName">CloudMessage</string>
++    <string name="AppNameBeta">CloudMessage Beta</string>
+     <string name="LanguageName">Italiano</string>
+     <string name="English">Inglese</string>
+     <string name="LanguageNameInEnglish">Italian</string>
+--- a/TMessagesProj/src/main/res/xml/auth.xml
++++ b/TMessagesProj/src/main/res/xml/auth.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ 
+ <account-authenticator xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:accountType="org.telegram.messenger"
++    android:accountType="com.cloudmessage.app"
+     android:icon="@drawable/ic_launcher_dr"
+     android:smallIcon="@drawable/ic_launcher_dr"
+     android:label="@string/AppName"
+--- a/TMessagesProj/src/main/res/xml/auth_menu.xml
++++ b/TMessagesProj/src/main/res/xml/auth_menu.xml
+@@ -6,7 +6,7 @@
+         android:title="@string/AccountSettings"
+         android:summary="">
+         <intent android:action="org.telegram.messenger.OPEN_ACCOUNT"
+-            android:targetPackage="org.telegram.messenger"
++            android:targetPackage="com.cloudmessage.app"
+             android:targetClass="org.telegram.ui.LaunchActivity"/>
+     </PreferenceScreen>
+ </PreferenceScreen>
+--- a/TMessagesProj/src/main/res/xml/contacts.xml
++++ b/TMessagesProj/src/main/res/xml/contacts.xml
+@@ -1,17 +1,17 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <ContactsAccountType xmlns:android="http://schemas.android.com/apk/res/android">
+     <ContactsDataKind android:icon="@drawable/ic_launcher_dr"
+-        android:mimeType="vnd.android.cursor.item/vnd.org.telegram.messenger.android.profile"
++        android:mimeType="vnd.android.cursor.item/vnd.com.cloudmessage.app.android.profile"
+         android:summaryColumn="data2"
+         android:detailColumn="data3"
+         android:detailSocialSummary="true"/>
+     <ContactsDataKind android:icon="@drawable/ic_launcher_dr"
+-        android:mimeType="vnd.android.cursor.item/vnd.org.telegram.messenger.android.call"
++        android:mimeType="vnd.android.cursor.item/vnd.com.cloudmessage.app.android.call"
+         android:summaryColumn="data2"
+         android:detailColumn="data3"
+         android:detailSocialSummary="true"/>
+     <ContactsDataKind android:icon="@drawable/ic_launcher_dr"
+-        android:mimeType="vnd.android.cursor.item/vnd.org.telegram.messenger.android.call.video"
++        android:mimeType="vnd.android.cursor.item/vnd.com.cloudmessage.app.android.call.video"
+         android:summaryColumn="data2"
+         android:detailColumn="data3"
+         android:detailSocialSummary="true"/>
+--- a/TMessagesProj/src/main/res/xml/shortcuts.xml
++++ b/TMessagesProj/src/main/res/xml/shortcuts.xml
+@@ -2,7 +2,7 @@
+ <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+     <share-target android:targetClass="org.telegram.ui.LaunchActivity">
+         <data android:mimeType="*/*" />
+-        <category android:name="org.telegram.messenger.SHORTCUT_SHARE" />
++        <category android:name="com.cloudmessage.app.SHORTCUT_SHARE" />
+     </share-target>
+ 
+     <capability android:name="actions.intent.GET_THING">
+--- a/TMessagesProj/src/main/res/xml/sync_contacts.xml
++++ b/TMessagesProj/src/main/res/xml/sync_contacts.xml
+@@ -1,3 +1,3 @@
+ <sync-adapter xmlns:android="http://schemas.android.com/apk/res/android"
+     android:contentAuthority="com.android.contacts"
+-    android:accountType="org.telegram.messenger"/>
+\ No newline at end of file
++    android:accountType="com.cloudmessage.app"/>
+\ No newline at end of file
+--- a/TMessagesProj/src/main/res/values-nl/strings.xml
++++ b/TMessagesProj/src/main/res/values-nl/strings.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="AppName">Telegram</string>
+-    <string name="AppNameBeta">Telegram-bèta</string>
++    <string name="AppName">CloudMessage</string>
++    <string name="AppNameBeta">CloudMessage Beta</string>
+     <string name="LanguageName">Nederlands</string>
+     <string name="English">Engels</string>
+     <string name="LanguageNameInEnglish">Dutch</string>
+--- a/TMessagesProj/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
++++ b/TMessagesProj/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@drawable/icon_background" />
+-    <foreground android:drawable="@mipmap/icon_foreground" />
+-    <monochrome android:drawable="@drawable/icon_plane" />
+-</adaptive-icon>
+\ No newline at end of file
++    <background android:drawable="@mipmap/cm_icon_background" />
++    <foreground android:drawable="@mipmap/cm_icon_foreground" />
++    <monochrome android:drawable="@drawable/cm_icon_bubble" />
++</adaptive-icon>
+--- a/TMessagesProj/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
++++ b/TMessagesProj/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@drawable/icon_background_round" />
+-    <foreground android:drawable="@mipmap/icon_foreground_round" />
+-    <monochrome android:drawable="@drawable/icon_plane" />
++    <background android:drawable="@mipmap/cm_icon_background" />
++    <foreground android:drawable="@mipmap/cm_icon_foreground" />
++    <monochrome android:drawable="@drawable/cm_icon_bubble" />
+ </adaptive-icon>
+--- a/TMessagesProj/src/main/res/values-es/strings.xml
++++ b/TMessagesProj/src/main/res/values-es/strings.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="AppName">Telegram</string>
+-    <string name="AppNameBeta">Telegram Beta</string>
++    <string name="AppName">CloudMessage</string>
++    <string name="AppNameBeta">CloudMessage Beta</string>
+     <string name="LanguageName">Español</string>
+     <string name="English">Inglés</string>
+     <string name="LanguageNameInEnglish">Spanish</string>
+--- a/TMessagesProj/src/main/res/values/strings.xml
++++ b/TMessagesProj/src/main/res/values/strings.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="AppName">Telegram</string>
+-    <string name="AppNameBeta">Telegram Beta</string>
++    <string name="AppName">CloudMessage</string>
++    <string name="AppNameBeta">CloudMessage Beta</string>
+     <string name="LanguageName">English</string>
+     <string name="English">English</string>
+     <string name="LanguageNameInEnglish">English</string>
+@@ -1920,7 +1920,7 @@
+     <string name="NewMessageTitle">New Message</string>
+     <string name="InviteFriendsHelp">Select contacts to invite them to Telegram</string>
+     <string name="InviteToTelegram">INVITE TO TELEGRAM</string>
+-    <string name="ShareTelegram2">Share Telegram</string>
++    <string name="ShareTelegram2">Share CloudMessage</string>
+     <string name="UpdateContactsTitle">Update contacts?</string>
+     <string name="UpdateContactsMessage">Telegram has detected many unsynced contacts, would you like to sync them now? Choose \'OK\' if you\'re using your own device, SIM card and Google account.</string>
+     <string name="SortedByName">Sorted by name</string>
+--- a/TMessagesProj/src/main/res/values-pt-rBR/strings.xml
++++ b/TMessagesProj/src/main/res/values-pt-rBR/strings.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="AppName">Telegram</string>
+-    <string name="AppNameBeta">Telegram Beta</string>
++    <string name="AppName">CloudMessage</string>
++    <string name="AppNameBeta">CloudMessage Beta</string>
+     <string name="LanguageName">Português (Brasil)</string>
+     <string name="English">Inglês</string>
+     <string name="LanguageNameInEnglish">Portuguese (Brazil)</string>
+--- a/TMessagesProj/src/main/res/values-uk/strings.xml
++++ b/TMessagesProj/src/main/res/values-uk/strings.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="AppName">Telegram</string>
+-    <string name="AppNameBeta">Telegram Beta</string>
++    <string name="AppName">CloudMessage</string>
++    <string name="AppNameBeta">CloudMessage Beta</string>
+     <string name="LanguageName">Українська</string>
+     <string name="English">Англійська</string>
+     <string name="LanguageNameInEnglish">Ukrainian</string>
+--- a/TMessagesProj/src/main/res/values-ru/strings.xml
++++ b/TMessagesProj/src/main/res/values-ru/strings.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="AppName">Telegram</string>
+-    <string name="AppNameBeta">Telegram Beta</string>
++    <string name="AppName">CloudMessage</string>
++    <string name="AppNameBeta">CloudMessage Beta</string>
+     <string name="LanguageName">Русский</string>
+     <string name="English">Английский</string>
+     <string name="LanguageNameInEnglish">Russian</string>
+--- /dev/null
++++ b/TMessagesProj/src/main/res/drawable/cm_icon_bubble.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Монохромная иконка CloudMessage (облачко сообщения) для тематических иконок Android 13+ -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="108dp"
++    android:height="108dp"
++    android:viewportWidth="108"
++    android:viewportHeight="108">
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:pathData="M54,32C38.5,32 27,41.2 27,52.5C27,59.1 30.9,64.9 37,68.6C36.4,72 34.8,75.2 32.5,77.8C32,78.4 32.5,79.3 33.3,79.1C38.4,77.9 42.9,75.8 46.3,73.2C48.8,73.7 51.4,74 54,74C69.5,74 81,64.8 81,53.5C81,42.2 69.5,32 54,32Z" />
++</vector>
+--- a/TMessagesProj/src/main/res/values-de/strings.xml
++++ b/TMessagesProj/src/main/res/values-de/strings.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="AppName">Telegram</string>
+-    <string name="AppNameBeta">Telegram Beta</string>
++    <string name="AppName">CloudMessage</string>
++    <string name="AppNameBeta">CloudMessage Beta</string>
+     <string name="LanguageName">Deutsch</string>
+     <string name="English">Englisch</string>
+     <string name="LanguageNameInEnglish">German</string>
+--- a/TMessagesProj/src/main/res/values-ar/strings.xml
++++ b/TMessagesProj/src/main/res/values-ar/strings.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="AppName">تيليجرام</string>
+-    <string name="AppNameBeta">(Beta) تيليجرام</string>
++    <string name="AppName">CloudMessage</string>
++    <string name="AppNameBeta">CloudMessage Beta</string>
+     <string name="LanguageName">العربية</string>
+     <string name="English">الإنجليزية</string>
+     <string name="LanguageNameInEnglish">Arabic</string>
+--- a/TMessagesProj_App/google-services.json
++++ b/TMessagesProj_App/google-services.json
+@@ -10,7 +10,7 @@
+       "client_info": {
+         "mobilesdk_app_id": "1:760348033671:android:f6afd7b67eae3860",
+         "android_client_info": {
+-          "package_name": "org.telegram.messenger"
++          "package_name": "com.cloudmessage.app"
+         }
+       },
+       "oauth_client": [
+@@ -39,7 +39,7 @@
+       "client_info": {
+         "mobilesdk_app_id": "1:760348033671:android:dc022572c167a16c",
+         "android_client_info": {
+-          "package_name": "org.telegram.messenger.beta"
++          "package_name": "com.cloudmessage.app.beta"
+         }
+       },
+       "oauth_client": [
+@@ -68,7 +68,7 @@
+       "client_info": {
+         "mobilesdk_app_id": "1:760348033671:android:7396e651423888c3f66e22",
+         "android_client_info": {
+-          "package_name": "org.telegram.messenger.web"
++          "package_name": "com.cloudmessage.app.web"
+         }
+       },
+       "oauth_client": [
+--- a/TMessagesProj_AppHuawei/google-services.json
++++ b/TMessagesProj_AppHuawei/google-services.json
+@@ -10,7 +10,7 @@
+       "client_info": {
+         "mobilesdk_app_id": "1:760348033671:android:f6afd7b67eae3860",
+         "android_client_info": {
+-          "package_name": "org.telegram.messenger"
++          "package_name": "com.cloudmessage.app"
+         }
+       },
+       "oauth_client": [
+@@ -39,7 +39,7 @@
+       "client_info": {
+         "mobilesdk_app_id": "1:760348033671:android:dc022572c167a16c",
+         "android_client_info": {
+-          "package_name": "org.telegram.messenger.beta"
++          "package_name": "com.cloudmessage.app.beta"
+         }
+       },
+       "oauth_client": [
+@@ -68,7 +68,7 @@
+       "client_info": {
+         "mobilesdk_app_id": "1:760348033671:android:7396e651423888c3f66e22",
+         "android_client_info": {
+-          "package_name": "org.telegram.messenger.web"
++          "package_name": "com.cloudmessage.app.web"
+         }
+       },
+       "oauth_client": [
+--- a/TMessagesProj_AppHockeyApp/google-services.json
++++ b/TMessagesProj_AppHockeyApp/google-services.json
+@@ -10,7 +10,7 @@
+       "client_info": {
+         "mobilesdk_app_id": "1:760348033671:android:f6afd7b67eae3860",
+         "android_client_info": {
+-          "package_name": "org.telegram.messenger"
++          "package_name": "com.cloudmessage.app"
+         }
+       },
+       "oauth_client": [
+@@ -39,7 +39,7 @@
+       "client_info": {
+         "mobilesdk_app_id": "1:760348033671:android:dc022572c167a16c",
+         "android_client_info": {
+-          "package_name": "org.telegram.messenger.beta"
++          "package_name": "com.cloudmessage.app.beta"
+         }
+       },
+       "oauth_client": [
+@@ -68,7 +68,7 @@
+       "client_info": {
+         "mobilesdk_app_id": "1:760348033671:android:7396e651423888c3f66e22",
+         "android_client_info": {
+-          "package_name": "org.telegram.messenger.web"
++          "package_name": "com.cloudmessage.app.web"
+         }
+       },
+       "oauth_client": [
