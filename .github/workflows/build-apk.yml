@@ -1,0 +1,115 @@
+name: Build CloudMessage APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk
+          sudo apt-get clean
+          df -h /
+
+      - name: Checkout CloudMessage files
+        uses: actions/checkout@v4
+        with:
+          path: cm
+
+      - name: Clone Telegram with submodules
+        run: git clone --recursive --shallow-submodules --depth 1 --branch master https://github.com/DrKLO/Telegram.git upstream
+
+      - name: Apply CloudMessage patch
+        working-directory: upstream
+        run: patch -p1 --no-backup-if-mismatch < ../cm/cloudmessage.patch
+
+      - name: Generate icons from logo.png
+        run: |
+          pip install pillow numpy
+          cat > make_icons.py <<'PYEOF'
+          import sys, os, glob
+          from PIL import Image, ImageDraw, ImageFilter
+          import numpy as np
+          logo_path, res = sys.argv[1], sys.argv[2]
+          os.chdir(res)
+          src = Image.open(logo_path).convert('RGB')
+          a = np.array(src).astype(int)
+          m = Image.fromarray(((a.max(axis=2) > 28) * 255).astype('uint8'))
+          m = m.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(1.2))
+          ys, xs = np.where(np.array(m) > 128)
+          x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+          logo = src.convert('RGBA'); logo.putalpha(m); logo = logo.crop((x0, y0, x1, y1))
+          S = max(logo.size); sq = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+          sq.paste(logo, ((S - logo.width) // 2, (S - logo.height) // 2)); logo = sq
+          dens = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
+          def circle(img, size):
+              img = img.resize((size, size), Image.LANCZOS)
+              k = int(size * 0.04); c = img.crop((k, k, size - k, size - k)).resize((size, size), Image.LANCZOS)
+              mk = Image.new('L', (size * 4, size * 4), 0); ImageDraw.Draw(mk).ellipse((0, 0, size * 4 - 1, size * 4 - 1), fill=255)
+              c.putalpha(mk.resize((size, size), Image.LANCZOS)); return c
+          def pad_edge(img, canvas):
+              w = img.width; k = int(w * 0.10); arr = np.array(img.crop((k, k, w - k, w - k)).convert('RGB'))
+              pad = (canvas - arr.shape[0]) // 2
+              p = np.pad(arr, ((pad, canvas - arr.shape[0] - pad), (pad, canvas - arr.shape[1] - pad), (0, 0)), mode='edge')
+              return Image.fromarray(p).filter(ImageFilter.GaussianBlur(canvas / 40))
+          for d, f in dens.items():
+              out = 'mipmap-' + d; L = round(48 * f)
+              logo.resize((L, L), Image.LANCZOS).save(out + '/ic_launcher.png')
+              circle(logo, L).save(out + '/ic_launcher_round.png')
+              C = round(108 * f); vis = round(72 * f * 1.04)
+              big = logo.resize((vis, vis), Image.LANCZOS)
+              fg = Image.new('RGBA', (C, C), (0, 0, 0, 0)); fg.paste(big, ((C - vis) // 2, (C - vis) // 2), big)
+              fg.save(out + '/cm_icon_foreground.png')
+              pad_edge(logo.resize((vis, vis), Image.LANCZOS), C).save(out + '/cm_icon_background.png')
+          os.makedirs('drawable-nodpi', exist_ok=True)
+          logo.resize((256, 256), Image.LANCZOS).save('drawable-nodpi/cloudmessage_logo.png')
+          for p in glob.glob('drawable*/ic_launcher_dr.webp'):
+              sz = Image.open(p).size
+              logo.resize(sz, Image.LANCZOS).save(p, 'WEBP', quality=95)
+          print('icons ok')
+          PYEOF
+          python3 make_icons.py cm/logo.png upstream/TMessagesProj/src/main/res
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK and NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Build APK
+        working-directory: upstream
+        run: |
+          chmod +x gradlew
+          ./gradlew :TMessagesProj_App:assembleAfatRelease --no-daemon --stacktrace
+
+      - name: Collect APK
+        working-directory: upstream
+        run: |
+          mkdir -p ../out
+          find TMessagesProj_App/build/outputs/apk -name "*.apk" -path "*afat*release*" | while read f; do cp "$f" "../out/CloudMessage-${{ github.run_number }}.apk"; done
+          ls -la ../out
+          test -n "$(ls ../out/*.apk)"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CloudMessage-apk
+          path: out/*.apk
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" out/*.apk --repo "${{ github.repository }}" --title "CloudMessage build ${{ github.run_number }}" --notes "Автоматическая сборка CloudMessage."
