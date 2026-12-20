@@ -38,7 +38,7 @@ jobs:
           import sys, os, glob
           from PIL import Image, ImageDraw, ImageFilter
           import numpy as np
-          logo_path, res = sys.argv[1], sys.argv[2]
+          logo_path, res = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
           os.chdir(res)
           src = Image.open(logo_path).convert('RGB')
           a = np.array(src).astype(int)
